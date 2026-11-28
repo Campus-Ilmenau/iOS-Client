@@ -2,18 +2,55 @@ import Observation
 import SwiftUI
 import UserNotifications
 
-/// Der Link der zuletzt angetippten Push-Nachricht. `RootView` zeigt ihn im Safari-Fenster der App. Ein Kaltstart
-/// über die Nachricht wartet hier, bis die Oberfläche da ist.
+/// Was eine Push-Nachricht in der App auslöst: das Banner im Vordergrund und der Link nach dem Antippen. `RootView`
+/// zeigt beides. Ein Kaltstart über die Nachricht wartet hier, bis die Oberfläche da ist.
 @MainActor
 @Observable
 final class PushEingang {
     static let shared = PushEingang()
-    var ziel: SafariZiel?
+    /// Wie lange das Banner stehen bleibt.
+    static let anzeigedauer: TimeInterval = 5
 
-    /// Reagiert aufs Antippen: nur ein gültiger `https`-Link öffnet etwas, sonst öffnet sich nur die App.
+    /// Der Link der zuletzt angetippten Nachricht (Safari-Fenster der App).
+    var ziel: SafariZiel?
+    /// Die Nachricht, die gerade als Banner oben steht.
+    private(set) var banner: InAppPush?
+
+    @ObservationIgnored private let schlafen: (TimeInterval) async throws -> Void
+    @ObservationIgnored private var ausblenden: Task<Void, Never>?
+
+    init(schlafen: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
+        self.schlafen = schlafen
+    }
+
+    /// Reagiert aufs Antippen der System-Nachricht: nur ein gültiger `https`-Link öffnet etwas, sonst öffnet sich nur die App.
     func angetippt(userInfo: [AnyHashable: Any]) {
         guard let link = PushLink.url(aus: userInfo) else { return }
         ziel = SafariZiel(link)
+    }
+
+    /// Eine Nachricht kommt im Vordergrund an: Banner oben zeigen, nach 5 s wieder weg. Eine neuere ersetzt die alte.
+    func zeige(_ push: InAppPush) {
+        banner = push
+        ausblenden?.cancel()
+        ausblenden = Task { [weak self] in
+            do { try await self?.schlafen(Self.anzeigedauer) } catch { return }
+            guard let self, self.banner?.id == push.id else { return }
+            self.banner = nil
+        }
+    }
+
+    func schliesseBanner() {
+        ausblenden?.cancel()
+        ausblenden = nil
+        banner = nil
+    }
+
+    /// Tippen aufs Banner: schließt es und öffnet den Link, wenn die Nachricht einen (https) hat.
+    func bannerAngetippt() {
+        guard let push = banner else { return }
+        schliesseBanner()
+        if let link = push.link { ziel = SafariZiel(link) }
     }
 }
 
@@ -46,12 +83,15 @@ final class CampusAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificati
         #endif
     }
 
-    /// Im Vordergrund als Banner mit Ton, ohne Badge.
+    /// Im Vordergrund zeigt die App ein eigenes Banner oben (wie Instagram) und spielt den Ton, ohne Badge. Lässt sich
+    /// die Nachricht nicht lesen (kein Titel, kein Text), zeigt das System sein Banner.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        guard let push = InAppPush(userInfo: notification.request.content.userInfo) else { return [.banner, .sound] }
+        await MainActor.run { PushEingang.shared.zeige(push) }
+        return [.sound]
     }
 
     nonisolated func userNotificationCenter(

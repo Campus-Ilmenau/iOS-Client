@@ -501,3 +501,106 @@ struct PushDebugTests {
     }
 }
 #endif
+
+// MARK: - Banner im Vordergrund
+
+struct InAppPushTests {
+    @Test func readsTitleBodyAndHTTPSLinkFromTheAlertDictionary() throws {
+        let push = try #require(InAppPush(userInfo: [
+            "aps": ["alert": ["title": " Mensa zu ", "body": "Bis Freitag."], "sound": "default"],
+            "link": "https://example.org/mensa"
+        ]))
+        #expect(push.title == "Mensa zu")
+        #expect(push.body == "Bis Freitag.")
+        #expect(push.link == URL(string: "https://example.org/mensa"))
+        #expect(push.vorlesetext == "Mensa zu. Bis Freitag.")
+    }
+
+    @Test func plainStringAlertIsTheBody() throws {
+        let push = try #require(InAppPush(userInfo: ["aps": ["alert": "Nur Text"]]))
+        #expect(push.title == nil)
+        #expect(push.body == "Nur Text")
+        #expect(push.link == nil)
+    }
+
+    @Test func nonHTTPSLinkIsDroppedButTheMessageStays() throws {
+        let push = try #require(InAppPush(userInfo: ["aps": ["alert": "Text"], "link": "http://example.org"]))
+        #expect(push.link == nil)
+    }
+
+    @Test func messagesWithoutReadableTextAreNotShownAsBanner() {
+        #expect(InAppPush(userInfo: [:]) == nil)
+        #expect(InAppPush(userInfo: ["aps": ["sound": "default"]]) == nil)
+        #expect(InAppPush(userInfo: ["aps": ["alert": ["title": "  ", "body": ""]]]) == nil)
+    }
+}
+
+@MainActor
+struct PushEingangBannerTests {
+    private func push(_ text: String, link: String? = nil) -> InAppPush {
+        var info: [AnyHashable: Any] = ["aps": ["alert": text]]
+        if let link { info["link"] = link }
+        return InAppPush(userInfo: info)!
+    }
+
+    /// Ein Eingang, dessen Wartezeit nie endet (außer die Aufgabe wird abgebrochen).
+    private func haengend() -> PushEingang {
+        PushEingang(schlafen: { _ in try await Task.sleep(for: .seconds(100_000)) })
+    }
+
+    @Test func bannerIsShownAndReplacedByTheNewerMessage() {
+        let eingang = haengend()
+        eingang.zeige(push("eins"))
+        #expect(eingang.banner?.body == "eins")
+        eingang.zeige(push("zwei"))
+        #expect(eingang.banner?.body == "zwei")
+    }
+
+    @Test func bannerDisappearsAfterFiveSeconds() async {
+        var gewartet: [TimeInterval] = []
+        let eingang = PushEingang(schlafen: { sekunden in await MainActor.run { gewartet.append(sekunden) } })
+        eingang.zeige(push("kurz"))
+        for _ in 0..<100 where eingang.banner != nil { await Task.yield() }
+        #expect(eingang.banner == nil)
+        #expect(gewartet == [5])
+    }
+
+    @Test func theTimerOfAnOlderMessageDoesNotRemoveANewerOne() async {
+        let eingang = haengend()
+        let alt = push("alt")
+        eingang.zeige(alt)
+        eingang.zeige(push("neu"))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(eingang.banner?.body == "neu")
+    }
+
+    @Test func closingRemovesTheBannerWithoutOpeningAnything() {
+        let eingang = haengend()
+        eingang.zeige(push("x", link: "https://example.org"))
+        eingang.schliesseBanner()
+        #expect(eingang.banner == nil)
+        #expect(eingang.ziel == nil)
+    }
+
+    @Test func tappingOpensTheHTTPSLinkAndClosesTheBanner() {
+        let eingang = haengend()
+        eingang.zeige(push("x", link: "https://example.org/a"))
+        eingang.bannerAngetippt()
+        #expect(eingang.banner == nil)
+        #expect(eingang.ziel?.url == URL(string: "https://example.org/a"))
+    }
+
+    @Test func tappingWithoutLinkOnlyClosesTheBanner() {
+        let eingang = haengend()
+        eingang.zeige(push("ohne Link"))
+        eingang.bannerAngetippt()
+        #expect(eingang.banner == nil)
+        #expect(eingang.ziel == nil)
+    }
+
+    @Test func tappingWithNoBannerDoesNothing() {
+        let eingang = haengend()
+        eingang.bannerAngetippt()
+        #expect(eingang.ziel == nil)
+    }
+}

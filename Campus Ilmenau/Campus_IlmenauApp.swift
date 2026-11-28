@@ -93,6 +93,7 @@ private struct RootView: View {
     @State private var sperrFenster = SperrFenster()
     @State private var pushEingang = PushEingang.shared
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduziereBewegung
 
     var body: some View {
         ContentView()
@@ -102,6 +103,16 @@ private struct RootView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let banner = systemmeldung.banner { SystemmeldungBanner(notice: banner) }
             }
+            // Push-Nachricht im Vordergrund: Banner oben, Tippen öffnet den Link, nach oben Wischen schließt.
+            .overlay(alignment: .top) {
+                if let push = pushEingang.banner {
+                    InAppPushBanner(push: push, onTippen: { pushEingang.bannerAngetippt() }, onSchliessen: { pushEingang.schliesseBanner() })
+                        .padding(.horizontal, 12)
+                        .padding(.top, 4)
+                        .transition(reduziereBewegung ? .opacity : .move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(reduziereBewegung ? nil : .snappy, value: pushEingang.banner)
             // Unter der Sperre ist die App für VoiceOver nicht erreichbar.
             .accessibilityHidden(systemmeldung.sperrt)
             .onChange(of: systemmeldung.sperrt, initial: true) { _, sperrt in
