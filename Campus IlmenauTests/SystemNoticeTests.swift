@@ -8,7 +8,7 @@ import Testing
 /// die letzte Anfrage. Jeder Test nutzt einen eigenen Host.
 final class MeldungenStubProtocol: URLProtocol, @unchecked Sendable {
     enum Verhalten {
-        case antwort(status: Int, body: Data)
+        case antwort(status: Int, body: Data, headers: [String: String] = [:])
         case haengt
         case verbindungsfehler
     }
@@ -16,6 +16,7 @@ final class MeldungenStubProtocol: URLProtocol, @unchecked Sendable {
     private static let sperre = NSLock()
     nonisolated(unsafe) private static var verhalten: [String: Verhalten] = [:]
     nonisolated(unsafe) private static var anfragen: [String: [URLRequest]] = [:]
+    nonisolated(unsafe) private static var koerper: [String: [Data]] = [:]
 
     static func setze(_ wert: Verhalten, host: String) {
         sperre.lock(); defer { sperre.unlock() }
@@ -27,13 +28,35 @@ final class MeldungenStubProtocol: URLProtocol, @unchecked Sendable {
         return anfragen[host] ?? []
     }
 
+    /// Die Körper der Anfragen an den Host (URLSession reicht sie als Stream durch).
+    static func koerper(host: String) -> [Data] {
+        sperre.lock(); defer { sperre.unlock() }
+        return koerper[host] ?? []
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
+    private func koerperLesen() -> Data {
+        if let daten = request.httpBody { return daten }
+        guard let strom = request.httpBodyStream else { return Data() }
+        strom.open(); defer { strom.close() }
+        var daten = Data()
+        var puffer = [UInt8](repeating: 0, count: 4096)
+        while strom.hasBytesAvailable {
+            let gelesen = strom.read(&puffer, maxLength: puffer.count)
+            if gelesen <= 0 { break }
+            daten.append(puffer, count: gelesen)
+        }
+        return daten
+    }
+
     override func startLoading() {
         guard let url = request.url, let host = url.host else { return }
+        let inhalt = koerperLesen()
         Self.sperre.lock()
         Self.anfragen[host, default: []].append(request)
+        Self.koerper[host, default: []].append(inhalt)
         let wert = Self.verhalten[host] ?? .verbindungsfehler
         Self.sperre.unlock()
         switch wert {
@@ -41,8 +64,11 @@ final class MeldungenStubProtocol: URLProtocol, @unchecked Sendable {
             break
         case .verbindungsfehler:
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
-        case .antwort(let status, let body):
-            let antwort = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        case .antwort(let status, let body, let kopf):
+            let antwort = HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"].merging(kopf) { $1 }
+            )!
             client?.urlProtocol(self, didReceive: antwort, cacheStoragePolicy: .allowed)
             client?.urlProtocol(self, didLoad: body)
             client?.urlProtocolDidFinishLoading(self)

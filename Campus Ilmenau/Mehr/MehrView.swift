@@ -181,6 +181,7 @@ struct MehrScreen: View {
             darstellungAbschnitt
             mensaAbschnitt
             kontoAbschnitt
+            benachrichtigungenAbschnitt
             siriAbschnitt
             allgemeinAbschnitt
         }
@@ -270,6 +271,19 @@ struct MehrScreen: View {
             }
         } header: {
             kopf("Bibliothekskonto")
+        }
+        .listRowBackground(Color(.surface))
+    }
+
+    private var benachrichtigungenAbschnitt: some View {
+        Section {
+            PushSchalter()
+        } header: {
+            kopf("Benachrichtigungen")
+        } footer: {
+            Text("Wichtiges von der Uni als Mitteilung aufs Gerät. Die App meldet dafür nur das Geräte-Token, ohne Konto und ohne Namen.")
+                .font(.footnote)
+                .foregroundStyle(Color(.textSecondary))
         }
         .listRowBackground(Color(.surface))
     }

@@ -11,6 +11,8 @@ import WidgetKit
 
 @main
 struct Campus_IlmenauApp: App {
+    /// Nimmt Geräte-Token und Push-Nachrichten entgegen.
+    @UIApplicationDelegateAdaptor(CampusAppDelegate.self) private var appDelegate
     private let sprache = AppSprache.gemeinsam
 
     init() {
@@ -89,10 +91,13 @@ private struct RootView: View {
     /// Systemmeldung und Selbstsperre (`GET /v1/system-notice`), Takt nur im Vordergrund.
     @State private var systemmeldung = SystemNoticeMonitor()
     @State private var sperrFenster = SperrFenster()
+    @State private var pushEingang = PushEingang.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ContentView()
+            // Ein Link aus einer angetippten Push-Nachricht (nur https).
+            .safariBlatt(Binding(get: { pushEingang.ziel }, set: { pushEingang.ziel = $0 }))
             // Fester Banner, nicht wegklickbar; die App bleibt nutzbar.
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let banner = systemmeldung.banner { SystemmeldungBanner(notice: banner) }
@@ -115,7 +120,11 @@ private struct RootView: View {
             // Neue App-Sprache: die Texte der Mitteilungen kommen in der neuen Sprache vom Server.
             .onChange(of: AppSprache.gemeinsam.aktuell) { _, _ in
                 Task { await AnnouncementsStore.shared.aktualisieren() }
+                // Neue Sprache: das Gerät meldet sich mit `lang` neu an.
+                PushRegistrar.shared.neuPruefen()
             }
+            // Start: Ist Push an, registriert sich die App; das Token löst die Meldung des Starts aus.
+            .task { await PushEinstellung.shared.beimStart() }
             .preferredColorScheme(darstellung.colorScheme)
             .environment(\.merkliste, BibMerklisteStore.shared)
             .launchAnimation(isPresented: $showLaunchAnimation)

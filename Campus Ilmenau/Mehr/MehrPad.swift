@@ -550,6 +550,13 @@ struct MehrPad: View {
                 navZeile(Text("Was du Siri fragen kannst", tableName: "Siri")) { zeigtSiri = true }
             }
 
+            ueberschrift("Benachrichtigungen")
+            MehrBox {
+                PushSchalter()
+                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            }
+            erklaerung("Wichtiges von der Uni als Mitteilung aufs Gerät. Die App meldet dafür nur das Geräte-Token, ohne Konto und ohne Namen.")
+
             ueberschrift("Auf diesem Gerät")
             MehrBox {
                 navZeile(Text("Gespeicherte Daten")) { zeigtDaten = true }
