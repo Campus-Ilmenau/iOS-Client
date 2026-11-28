@@ -86,8 +86,29 @@ private struct RootView: View {
     @AppStorage(AppGroup.heuteMensaSchluessel, store: AppGroup.defaults) private var heuteMensa = MensaVenue.mensaEhrenberg
     @AppStorage(AppGroup.preisgruppeSchluessel, store: AppGroup.defaults) private var preisgruppe = MensaPriceGroup.studierende
 
+    /// Systemmeldung und Selbstsperre (`GET /v1/system-notice`), Takt nur im Vordergrund.
+    @State private var systemmeldung = SystemNoticeMonitor()
+    @State private var sperrFenster = SperrFenster()
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         ContentView()
+            // Fester Banner, nicht wegklickbar; die App bleibt nutzbar.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let banner = systemmeldung.banner { SystemmeldungBanner(notice: banner) }
+            }
+            // Unter der Sperre ist die App für VoiceOver nicht erreichbar.
+            .accessibilityHidden(systemmeldung.sperrt)
+            .onChange(of: systemmeldung.sperrt, initial: true) { _, sperrt in
+                sperrFenster.aktualisieren(sperrt: sperrt, monitor: systemmeldung)
+            }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                switch phase {
+                case .active: systemmeldung.vordergrund()
+                case .background: systemmeldung.hintergrund()
+                default: break
+                }
+            }
             .preferredColorScheme(darstellung.colorScheme)
             .environment(\.merkliste, BibMerklisteStore.shared)
             .launchAnimation(isPresented: $showLaunchAnimation)
