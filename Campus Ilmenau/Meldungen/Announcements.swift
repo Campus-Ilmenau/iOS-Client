@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// Eine Mitteilung des Servers (`GET /v1/announcements`).
 nonisolated struct Announcement: Identifiable, Equatable, Sendable, Decodable {
@@ -125,6 +126,7 @@ final class AnnouncementsStore {
     static let mindestAbstand: TimeInterval = 60
     static let maxEintraege = 20
     static let schluessel = "mitteilungenWeggeklickt"
+    private static let log = Logger(subsystem: "de.kai-gothe.Campus-Ilmenau", category: "Mitteilungen")
 
     /// Die zuletzt erhaltene Liste, höchstens 20 Einträge, in der Reihenfolge des Servers.
     private(set) var geladene: [Announcement] = []
@@ -177,6 +179,8 @@ final class AnnouncementsStore {
         } catch {
             // Abbruch zählt nicht als Versuch; sonst bleibt die letzte Liste stehen, kein Fehler, keine Sperre.
             if error is CancellationError { letzterVersuch = nil }
+            // Für die Nutzer unsichtbar, für die Diagnose nicht: z. B. 404 der Produktiv-API, solange sie die Route nicht hat.
+            Self.log.notice("Mitteilungen nicht geladen: \(String(describing: error), privacy: .public)")
         }
     }
 

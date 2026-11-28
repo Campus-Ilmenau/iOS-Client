@@ -51,6 +51,20 @@ struct AnnouncementsServiceTests {
         #expect(anfrage.url?.query == "platform=ios&appVersion=1.4.2&lang=de")
     }
 
+    /// Die Antwort der Dev-API für die Konsolen-Mitteilung „Test“, unverändert (28.11.2026).
+    @Test func realDevResponseWithMillisecondsAndNullFieldsIsDecoded() async throws {
+        let (service, _) = service(json: """
+        {"object":"list","data":[{"object":"announcement","id":"ann_265a77d0-c93d-4003-bcac-790bd013f4fa","severity":"info","title":"Test","body":"Meine Nachricht","linkUrl":null,"linkLabel":null,"revision":1,"startsAt":"2026-11-28T11:00:00.000Z","endsAt":null}]}
+        """)
+        let eintrag = try #require(try await service.abrufen().first)
+        #expect(eintrag.title == "Test")
+        #expect(eintrag.body == "Meine Nachricht")
+        #expect(eintrag.revision == 1)
+        #expect(eintrag.startsAt == Date(timeIntervalSince1970: 1_795_863_600))
+        #expect(eintrag.endsAt == nil)
+        #expect(eintrag.linkURL == nil)
+    }
+
     @Test func emptyListIsValid() async throws {
         let (service, _) = service(json: #"{"object":"list","data":[]}"#)
         #expect(try await service.abrufen().isEmpty)
