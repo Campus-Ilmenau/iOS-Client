@@ -561,6 +561,15 @@ struct MehrPad: View {
             MehrBox {
                 navZeile(Text("Gespeicherte Daten")) { zeigtDaten = true }
             }
+
+            #if DEBUG
+            ueberschrift(Text(verbatim: "Entwickler (nur Debug)"))
+            MehrBox {
+                PushDebugAbschnitt()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+            }
+            #endif
         }
     }
 

@@ -75,6 +75,18 @@ struct PushModelleTests {
         #expect(PushToken.hex(Data()).isEmpty)
     }
 
+    @Test func knownBytesGiveTheExpectedHexString() {
+        let daten = Data(0..<32)
+        let hex = PushToken.hex(daten)
+        #expect(hex == "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+        #expect(hex.count == 64)
+        #expect(PushToken.istGueltig(hex))
+        // Wie die Formel aus der Aufgabe, damit beide Wege dasselbe ergeben.
+        #expect(hex == daten.map { String(format: "%02x", $0) }.joined())
+        // Längere Tokens (bis 100 Byte) bleiben gültig.
+        #expect(PushToken.istGueltig(PushToken.hex(Data(repeating: 0xfe, count: 100))))
+    }
+
     @Test func tokenValidityFollowsTheApiRules() {
         #expect(PushToken.istGueltig(hex32))
         #expect(PushToken.istGueltig(String(repeating: "a", count: 64)))
@@ -465,3 +477,27 @@ struct PushEinstellungTests {
         #expect(einstellung.systemVerweigert)
     }
 }
+
+#if DEBUG
+@MainActor
+struct PushDebugTests {
+    @Test func reasonIsEmptyWithToken() {
+        #expect(PushDebugInfo.grund(token: hex32, fehler: nil, erlaubnis: .erlaubt, schalterAn: true) == nil)
+    }
+
+    @Test func reasonNamesWhyThereIsNoToken() {
+        #expect(PushDebugInfo.grund(token: nil, fehler: "no valid aps-environment", erlaubnis: .erlaubt, schalterAn: true)?.contains("no valid aps-environment") == true)
+        #expect(PushDebugInfo.grund(token: nil, fehler: nil, erlaubnis: .verweigert, schalterAn: false)?.contains("verweigert") == true)
+        #expect(PushDebugInfo.grund(token: nil, fehler: nil, erlaubnis: .offen, schalterAn: false)?.contains("ausgeschaltet") == true)
+        #expect(PushDebugInfo.grund(token: nil, fehler: nil, erlaubnis: .erlaubt, schalterAn: true)?.contains("Noch nicht registriert") == true)
+    }
+
+    @Test func infoKeepsTokenOrError() {
+        let info = PushDebugInfo()
+        info.registrierungFehlgeschlagen("Fehler")
+        #expect(info.token == nil && info.fehler == "Fehler")
+        info.tokenErhalten(hex32)
+        #expect(info.token == hex32 && info.fehler == nil)
+    }
+}
+#endif

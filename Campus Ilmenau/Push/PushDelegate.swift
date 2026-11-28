@@ -28,11 +28,23 @@ final class CampusAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificati
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        #if DEBUG
+        // Nur Debug: Token für den Testversand aus der Admin-Konsole. Im Release-Build steht er nirgends.
+        let hex = PushToken.hex(deviceToken)
+        print("APNs device token: \(hex)")
+        Task { @MainActor in PushDebugInfo.shared.tokenErhalten(hex) }
+        #endif
         Task { @MainActor in PushRegistrar.shared.tokenErhalten(deviceToken) }
     }
 
-    /// Ohne Token gibt es nichts zu melden. Die App bleibt still; der nächste Start versucht es erneut.
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+    /// Ohne Token gibt es nichts zu melden. Die App bleibt still; der nächste Start versucht es erneut. Im Debug-Build
+    /// stehen Fehler in der Konsole und im Abschnitt „Entwickler“ unter „Mehr“.
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        #if DEBUG
+        print("APNs registration failed: \(error)")
+        Task { @MainActor in PushDebugInfo.shared.registrierungFehlgeschlagen(error.localizedDescription) }
+        #endif
+    }
 
     /// Im Vordergrund als Banner mit Ton, ohne Badge.
     nonisolated func userNotificationCenter(

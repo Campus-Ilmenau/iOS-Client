@@ -184,6 +184,14 @@ struct MehrScreen: View {
             benachrichtigungenAbschnitt
             siriAbschnitt
             allgemeinAbschnitt
+            #if DEBUG
+            Section {
+                PushDebugAbschnitt()
+            } header: {
+                kopf(Text(verbatim: "Entwickler (nur Debug)"))
+            }
+            .listRowBackground(Color(.surface))
+            #endif
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
