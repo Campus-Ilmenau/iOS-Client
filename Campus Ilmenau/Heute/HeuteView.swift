@@ -4,6 +4,8 @@ import SwiftUI
 /// Nach `Heute.dc.html`.
 struct HeuteView: View {
     @State private var model: HeuteModel
+    /// Mitteilungen des Servers; sie stehen im Abschnitt „Hinweise“ vor den redaktionellen Hinweisen.
+    private let mitteilungen: AnnouncementsStore
     @State private var zeigtMensaSheet = false
     @State private var zeigtMehr = false
     @State private var geoeffnetesEvent: CampusEvent?
@@ -13,7 +15,8 @@ struct HeuteView: View {
     /// In Previews ohne Hülle fehlt der Router; Links tun dann nichts.
     @Environment(AppRouter.self) private var router: AppRouter?
 
-    init(model: HeuteModel? = nil) {
+    init(model: HeuteModel? = nil, mitteilungen: AnnouncementsStore? = nil) {
+        self.mitteilungen = mitteilungen ?? .shared
         _model = State(initialValue: model ?? HeuteModel(now: HeuteUhrUeberschreibung.jetzt, widgetSync: .shared))
     }
 
@@ -30,7 +33,7 @@ struct HeuteView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     kopf(raster)
-                    if !model.hinweise.isEmpty { hinweiseAbschnitt(raster) }
+                    if !model.hinweise.isEmpty || !mitteilungen.sichtbar.isEmpty { hinweiseAbschnitt(raster) }
                     if raster.istPad {
                         VerhaeltnisSpalten {
                             jetztAbschnitt(raster)
@@ -181,7 +184,13 @@ struct HeuteView: View {
         }
     }
 
+    @ViewBuilder
     private var hinweisKarten: some View {
+        ForEach(mitteilungen.sichtbar) { mitteilung in
+            MitteilungsKarte(mitteilung: mitteilung) {
+                withAnimation(.snappy) { mitteilungen.wegklicken(mitteilung) }
+            }
+        }
         ForEach(model.hinweise) { hinweis in
             HeuteHinweisKarte(hinweis: hinweis) {
                 withAnimation(.snappy) { model.blendeHinweisAus(hinweis.id) }

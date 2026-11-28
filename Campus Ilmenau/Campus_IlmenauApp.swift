@@ -104,10 +104,17 @@ private struct RootView: View {
             }
             .onChange(of: scenePhase, initial: true) { _, phase in
                 switch phase {
-                case .active: systemmeldung.vordergrund()
+                case .active:
+                    systemmeldung.vordergrund()
+                    // Beim Start und bei jeder Rückkehr; der Store lädt höchstens alle 60 s.
+                    Task { await AnnouncementsStore.shared.aktualisieren() }
                 case .background: systemmeldung.hintergrund()
                 default: break
                 }
+            }
+            // Neue App-Sprache: die Texte der Mitteilungen kommen in der neuen Sprache vom Server.
+            .onChange(of: AppSprache.gemeinsam.aktuell) { _, _ in
+                Task { await AnnouncementsStore.shared.aktualisieren() }
             }
             .preferredColorScheme(darstellung.colorScheme)
             .environment(\.merkliste, BibMerklisteStore.shared)
