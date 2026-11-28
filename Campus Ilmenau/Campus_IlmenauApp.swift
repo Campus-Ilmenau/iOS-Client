@@ -111,9 +111,11 @@ private struct RootView: View {
                 switch phase {
                 case .active:
                     systemmeldung.vordergrund()
-                    // Beim Start und bei jeder Rückkehr; der Store lädt höchstens alle 60 s.
-                    Task { await AnnouncementsStore.shared.aktualisieren() }
-                case .background: systemmeldung.hintergrund()
+                    // Beim Start und bei jeder Rückkehr, danach alle 60 s, solange die App im Vordergrund ist.
+                    AnnouncementsStore.shared.vordergrund()
+                case .background:
+                    systemmeldung.hintergrund()
+                    AnnouncementsStore.shared.hintergrund()
                 default: break
                 }
             }

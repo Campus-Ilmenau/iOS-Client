@@ -230,4 +230,79 @@ struct AnnouncementsStoreTests {
         #expect(store.geladene.count == 20)
         #expect(store.sichtbar.map(\.id) == (0..<20).map { "ann_\($0)" })
     }
+
+    // MARK: Takt im Vordergrund
+
+    @MainActor final class Takt {
+        var wartezeiten: [TimeInterval] = []
+        var grenze = 3
+    }
+
+    private func store(takt: Takt) -> AnnouncementsStore {
+        let sprache = sprache
+        return AnnouncementsStore(
+            abruf: abruf, defaults: defaults, jetzt: { [uhr] in uhr.jetzt }, sprache: { sprache.wert },
+            schlafen: { [uhr] sekunden in
+                // Kein echtes Warten: die Uhr springt vor, nach `grenze` Runden endet die Schleife.
+                await MainActor.run {
+                    takt.wartezeiten.append(sekunden)
+                    uhr.weiter(sekunden)
+                }
+                if await MainActor.run(body: { takt.wartezeiten.count >= takt.grenze }) { throw CancellationError() }
+                await Task.yield()
+            }
+        )
+    }
+
+    @Test func newlyPublishedNoticeAppearsWhileTheAppStaysInTheForeground() async {
+        let takt = Takt()
+        let store = store(takt: takt)
+        // Erste Abfrage: noch nichts freigegeben. Eine Minute später ist die Mitteilung da.
+        abruf.ergebnisse = [.success([]), .success([eintrag("neu")])]
+        store.vordergrund()
+        for _ in 0..<200 where store.sichtbar.isEmpty { await Task.yield() }
+        store.hintergrund()
+        #expect(store.sichtbar.map(\.id) == ["neu"])
+        #expect(takt.wartezeiten.first == 60)
+    }
+
+    @Test func foregroundLoopPollsEvery60SecondsNeverFaster() async {
+        let takt = Takt()
+        takt.grenze = 3
+        let store = store(takt: takt)
+        abruf.ergebnisse = [.success([]), .success([]), .success([]), .success([])]
+        store.vordergrund()
+        for _ in 0..<200 where takt.wartezeiten.count < 3 { await Task.yield() }
+        store.hintergrund()
+        #expect(takt.wartezeiten == [60, 60, 60])
+        #expect(abruf.aufrufe == 3)
+    }
+
+    @Test func backgroundStopsThePolling() async {
+        let takt = Takt()
+        takt.grenze = 1000
+        let store = store(takt: takt)
+        abruf.ergebnisse = Array(repeating: .success([]), count: 1000)
+        store.vordergrund()
+        for _ in 0..<30 { await Task.yield() }
+        store.hintergrund()
+        let aufrufe = abruf.aufrufe
+        for _ in 0..<30 { await Task.yield() }
+        #expect(abruf.aufrufe == aufrufe)
+        #expect(aufrufe >= 1)
+    }
+
+    @Test func dismissedNoticeStaysGoneAcrossPolls() async {
+        let takt = Takt()
+        takt.grenze = 3
+        let store = store(takt: takt)
+        abruf.ergebnisse = Array(repeating: .success([eintrag("a")]), count: 5)
+        store.vordergrund()
+        for _ in 0..<200 where store.geladene.isEmpty { await Task.yield() }
+        store.wegklicken(eintrag("a"))
+        for _ in 0..<200 where takt.wartezeiten.count < 3 { await Task.yield() }
+        store.hintergrund()
+        #expect(store.sichtbar.isEmpty)
+        #expect(abruf.aufrufe >= 2)
+    }
 }

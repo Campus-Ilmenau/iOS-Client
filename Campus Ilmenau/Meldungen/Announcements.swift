@@ -95,7 +95,7 @@ final class AnnouncementsService: AnnouncementsAbruf {
         guard let url = MeldungenAnfrage.url(baseURL: baseURL, path: "/v1/announcements", appVersion: appVersion, sprache: sprache()) else {
             throw MeldungenFehler.ungueltigeURL
         }
-        var request = URLRequest(url: url, timeoutInterval: Self.frist)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.frist)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
@@ -113,8 +113,8 @@ final class AnnouncementsService: AnnouncementsAbruf {
 
 /// Die Mitteilungen der App und was der Nutzer davon weggeklickt hat.
 ///
-/// - Abfrage beim Start und beim Wechsel in den Vordergrund, höchstens alle 60 s (eine neue App-Sprache ist eine
-///   andere Anfrage und darf sofort laden).
+/// - Abfrage beim Start und beim Wechsel in den Vordergrund, danach im Vordergrund alle 60 s (`vordergrund()`),
+///   nie öfter (eine neue App-Sprache ist eine andere Anfrage und darf sofort laden). Im Hintergrund läuft nichts.
 /// - Fehlschläge sind unkritisch: die zuletzt bekannte Liste bleibt, es gibt keine Fehleranzeige und keine Sperre.
 /// - Wegklicken ist rein lokal und merkt sich `id` und `revision`. Ändert sich die `revision`, erscheint die
 ///   Mitteilung wieder. Nach jeder erfolgreichen Antwort verfallen gemerkte IDs, die nicht mehr in der Liste stehen.
@@ -142,6 +142,8 @@ final class AnnouncementsStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let jetzt: () -> Date
     @ObservationIgnored private let sprache: () -> AppLanguage
+    @ObservationIgnored private let schlafen: (TimeInterval) async throws -> Void
+    @ObservationIgnored private var schleife: Task<Void, Never>?
     @ObservationIgnored private var letzterVersuch: Date?
     @ObservationIgnored private var letzteSprache: AppLanguage?
     @ObservationIgnored private var laedt = false
@@ -150,13 +152,36 @@ final class AnnouncementsStore {
         abruf: (any AnnouncementsAbruf)? = nil,
         defaults: UserDefaults = .standard,
         jetzt: @escaping () -> Date = { Date() },
-        sprache: @escaping () -> AppLanguage = { AppLanguage.current }
+        sprache: @escaping () -> AppLanguage = { AppLanguage.current },
+        schlafen: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     ) {
+        self.schlafen = schlafen
         self.abruf = abruf ?? AnnouncementsService()
         self.defaults = defaults
         self.jetzt = jetzt
         self.sprache = sprache
         self.weggeklickt = (defaults.dictionary(forKey: Self.schluessel) as? [String: Int]) ?? [:]
+    }
+
+    /// Die App ist im Vordergrund: sofort laden (wenn die letzte Abfrage mindestens 60 s her ist), danach alle 60 s,
+    /// solange die App im Vordergrund bleibt. Eine neu freigegebene Mitteilung erscheint so auch, ohne dass die App
+    /// neu startet.
+    func vordergrund() {
+        schleife?.cancel()
+        schleife = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.aktualisieren()
+                if Task.isCancelled { return }
+                do { try await self.schlafen(Self.mindestAbstand) } catch { return }
+            }
+        }
+    }
+
+    /// Im Hintergrund läuft kein Timer.
+    func hintergrund() {
+        schleife?.cancel()
+        schleife = nil
     }
 
     /// Lädt die Liste, wenn die letzte Abfrage mindestens 60 s her ist. Fehlschläge bleiben still.
