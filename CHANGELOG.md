@@ -2,6 +2,24 @@
 
 Alle nennenswerten Änderungen an der Campus-Ilmenau-App. Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/). Der Stand wurde aus der Git-Historie (2026-10-26 bis 2026-11-11) zusammengestellt.
 
+## [1.0.0] – Build 8
+
+### Neu
+- Mitteilungen: Auf „Heute“ erscheint eine Liste der Mitteilungen aus dem Backend (`/v1/announcements`). Im Vordergrund lädt sie alle 60 s neu.
+- Systemmeldung und Selbstsperre: Die App liest `/v1/system-notice` und zeigt eine Meldung oder sperrt sich selbst, wenn das Backend es verlangt.
+- Push-Nachrichten: Die App meldet das APNs-Geräte-Token ans Backend. In „Mehr“ gibt es einen Schalter dafür, und ein Link in der Nachricht öffnet den passenden Bereich der App.
+- Push im Vordergrund: Eigenes Banner statt der Systemanzeige.
+- Debug-Bereich in „Mehr“ mit dem Geräte-Token für den Testversand.
+
+### Behoben
+- Push: Tippen auf eine Nachricht konnte die App abstürzen („Call must be made on main thread“). Die Behandlung läuft jetzt auf dem Hauptthread.
+
+### Technik
+- Regressionstest mit einer echten Dev-Antwort für die Mitteilungen. Ein Fehlschlag beim Laden steht im Log.
+
+### Zu prüfen
+- Push braucht eine gültige APNs-Umgebung (Entitlement `aps-environment`) und im Backend das richtige Ziel (Sandbox bzw. Produktion). Ob TestFlight-Geräte Nachrichten erhalten, ist noch auf dem Gerät zu prüfen.
+
 ## [1.0.0] – Build 7
 
 ### Neu
