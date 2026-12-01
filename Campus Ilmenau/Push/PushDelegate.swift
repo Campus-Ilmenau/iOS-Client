@@ -94,11 +94,13 @@ final class CampusAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificati
         return [.sound]
     }
 
-    nonisolated func userNotificationCenter(
+    /// Auf dem Hauptthread: Das System ruft nach dieser Methode den Completion-Handler auf und stößt dabei Snapshot und
+    /// State Restoration an. Auf einem Hintergrundthread bricht UIKit dort mit „Call must be made on main thread“ ab.
+    @MainActor
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let userInfo = response.notification.request.content.userInfo
-        await MainActor.run { PushEingang.shared.angetippt(userInfo: userInfo) }
+        PushEingang.shared.angetippt(userInfo: response.notification.request.content.userInfo)
     }
 }
