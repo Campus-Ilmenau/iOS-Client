@@ -33,7 +33,7 @@ struct MehrPad: View {
     let onAbmelden: () -> Void
     /// Heutige Öffnungszeiten je Mensa als Unterzeile („11:00–14:00 Uhr“). Fehlen sie (noch), steht keine Unterzeile.
     var oeffnungszeiten: [MensaVenue: String] = [:]
-    /// Die Adressen stehen noch nicht fest (`AppLinks`): Ohne Adresse zeigt „Über die App“ die Zeile nicht.
+    /// Die Adressen kommen aus `AppLinks`: Ohne Adresse zeigt „Über die App“ die Zeile nicht.
     var datenschutz: URL? = AppLinks.datenschutz
     var impressum: URL? = AppLinks.impressum
     /// Vorschauen setzen den Filter fest; sonst wird er beim Erscheinen aus dem Speicher gelesen.
@@ -456,20 +456,6 @@ struct MehrPad: View {
                         .accessibilityElement(children: .combine)
                     }
                     navZeile(Text("Ausleihen und Vormerkungen")) { router?.waehle(.ausleihen) }
-                    // „Erinnerungen“ gibt es noch nicht: eine Zeile ohne Aktion, bis die Funktion kommt.
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Erinnerungen")
-                                .foregroundStyle(Color(.textSecondary))
-                            Text("Kommt später")
-                                .font(.footnote)
-                                .foregroundStyle(Color(.textSecondary))
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                    .accessibilityElement(children: .combine)
                 }
                 erklaerung("Du bleibst angemeldet, bis du die App beendest. Zugangsdaten speichert die App nicht.")
                 DestructiveButton("Abmelden", action: onAbmelden)
