@@ -59,7 +59,7 @@ struct PAIALoanItemRow: View {
 
             front
                 .offset(x: currentOffset)
-                .simultaneousGesture(dragGesture)
+                .gesture(dragGesture)
                 .modifier(OpenDetailsModifier(onOpen: breit ? nil : onOpen, isRevealed: committedOffset < 0) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { committedOffset = 0 }
                 })
@@ -83,20 +83,24 @@ struct PAIALoanItemRow: View {
 
     // MARK: - Swipe Gesture
 
-    private var dragGesture: some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .local)
-            .onChanged { value in
-                guard canRenew, abs(value.translation.width) >= abs(value.translation.height) else { return }
-                dragTranslation = value.translation.width
+    /// Eine UIKit-Pan-Geste statt `DragGesture`: Sie beginnt nur bei überwiegend waagerechter Bewegung. Ein `DragGesture`
+    /// nahm auch senkrechte Züge an, die Liste ließ sich dann nicht scrollen, wenn der Finger auf einer Karte begann.
+    private var dragGesture: some UIGestureRecognizerRepresentable {
+        WaagerechterZug(
+            aenderung: { verschiebung in
+                guard canRenew else { return }
+                dragTranslation = verschiebung
                 updateHapticFlags()
-            }
-            .onEnded { value in
-                guard canRenew, abs(value.translation.width) >= abs(value.translation.height) else {
+            },
+            ende: { verschiebung, abgebrochen in
+                guard canRenew, !abgebrochen else {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dragTranslation = 0 }
+                    hasCrossedRevealThreshold = false
+                    hasCrossedTriggerThreshold = false
                     return
                 }
 
-                let finalOffset = committedOffset + value.translation.width
+                let finalOffset = committedOffset + verschiebung
                 let shouldTrigger = finalOffset <= -SwipeMetrics.triggerThreshold
                 let shouldReveal = finalOffset <= -SwipeMetrics.actionWidth / 2
 
@@ -112,6 +116,7 @@ struct PAIALoanItemRow: View {
                     showRenewConfirmation = true
                 }
             }
+        )
     }
 
     private func updateHapticFlags() {

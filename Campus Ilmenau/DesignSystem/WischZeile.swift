@@ -216,7 +216,7 @@ struct WischZeile<Inhalt: View>: View {
 
 /// Waagerechter Zug: `gestureRecognizerShouldBegin` lässt die Geste nur zu, wenn die Bewegung überwiegend waagerecht ist.
 /// Senkrechte Züge gehören der Liste (Scrollen).
-private struct WaagerechterZug: UIGestureRecognizerRepresentable {
+struct WaagerechterZug: UIGestureRecognizerRepresentable {
     /// Verschiebung in x seit Beginn des Zugs.
     let aenderung: (CGFloat) -> Void
     /// Verschiebung beim Loslassen; `abgebrochen`, wenn das System den Zug abgebrochen hat.
