@@ -61,16 +61,7 @@ class MensaService: ObservableObject {
             let url = URL(string: "\(baseURL)/v1/mensa/canteens")!
             let response: ListResponse<APICanteen> = try await performRequest(url: url)
             
-            self.canteens = response.data.map { apiCanteen in
-                Canteen(
-                    rscId: apiCanteen.rscId,
-                    name: apiCanteen.name,
-                    hasMenu: apiCanteen.hasMenu,
-                    city: apiCanteen.city,
-                    address: apiCanteen.address,
-                    openingHours: apiCanteen.openingHours
-                )
-            }
+            self.canteens = response.data.map(Self.canteen(from:))
             isLoading = false
         } catch {
             isLoading = false
@@ -120,12 +111,8 @@ class MensaService: ObservableObject {
             throw MensaAPIError.httpError(statusCode: httpResponse.statusCode)
         }
         
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        
         do {
-            return try decoder.decode(T.self, from: data)
+            return try Self.decoder().decode(T.self, from: data)
         } catch {
             throw MensaAPIError.decodingError(error)
         }
@@ -173,12 +160,47 @@ class MensaService: ObservableObject {
         return url(baseURL: baseURL, path: "/v1/mensa", queryItems: queryItems, language: language)
     }
 
-    /// Liest die Antwort von `GET /v1/mensa`. Fehlt `translated` (älterer API-Stand), gilt `false`.
-    nonisolated static func meals(from data: Data) throws -> [MensaMeal] {
+    nonisolated static func decoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(ListResponse<APIMeal>.self, from: data).data.map(meal(from:))
+        decoder.dateDecodingStrategy = .custom(decodeDate)
+        return decoder
+    }
+
+    /// ISO-8601 mit und ohne Sekundenbruchteile: Die API schickt `2026-12-21T00:00:00.000Z`, das `.iso8601` nicht liest.
+    nonisolated private static func decodeDate(_ decoder: Decoder) throws -> Date {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: text) { return date }
+        formatter.formatOptions.insert(.withFractionalSeconds)
+        if let date = formatter.date(from: text) { return date }
+        throw DecodingError.dataCorrupted(
+            DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Ungültiges Datum: \(text)")
+        )
+    }
+
+    /// Liest die Antwort von `GET /v1/mensa/canteens`, inklusive Hinweis (`notice`).
+    nonisolated static func canteens(from data: Data) throws -> [Canteen] {
+        try decoder().decode(ListResponse<APICanteen>.self, from: data).data.map(canteen(from:))
+    }
+
+    fileprivate nonisolated static func canteen(from api: APICanteen) -> Canteen {
+        Canteen(
+            rscId: api.rscId,
+            name: api.name,
+            hasMenu: api.hasMenu,
+            city: api.city,
+            address: api.address,
+            openingHours: api.openingHours,
+            notice: api.notice.map {
+                CanteenNotice(kind: CanteenNotice.Kind(apiValue: $0.noticeType), rawText: $0.rawText, from: $0.parsedFrom, until: $0.parsedUntil)
+            }
+        )
+    }
+
+    /// Liest die Antwort von `GET /v1/mensa`. Fehlt `translated` (älterer API-Stand), gilt `false`.
+    nonisolated static func meals(from data: Data) throws -> [MensaMeal] {
+        try decoder().decode(ListResponse<APIMeal>.self, from: data).data.map(meal(from:))
     }
 
     /// Ein Gericht der API als Gericht der App. Titel, Gruppe, Komponenten und Namen der Codes stehen so, wie sie kommen
@@ -386,8 +408,10 @@ struct Canteen: Identifiable {
     let city: String?
     let address: String?
     let openingHours: [OpeningHour]
+    /// Hinweis der API (Schließzeit, geänderte Zeiten, Info); `nil` ohne Hinweis.
+    let notice: CanteenNotice?
     
-    init(rscId: Int?, name: String, hasMenu: Bool, city: String?, address: String?, openingHours: [OpeningHour]) {
+    init(rscId: Int?, name: String, hasMenu: Bool, city: String?, address: String?, openingHours: [OpeningHour], notice: CanteenNotice? = nil) {
         self.id = rscId
         self.rscId = rscId
         self.name = name
@@ -395,6 +419,63 @@ struct Canteen: Identifiable {
         self.city = city
         self.address = address
         self.openingHours = openingHours
+        self.notice = notice
+    }
+}
+
+/// Hinweis zu einer Mensa. `from` und `until` sind Kalendertage (UTC 00:00 aus der API), beide einschließlich;
+/// fehlt eine Grenze, ist sie offen.
+nonisolated struct CanteenNotice: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case closed
+        case modifiedHours
+        case other
+
+        init(apiValue: String) {
+            switch apiValue {
+            case "closed": self = .closed
+            case "modified_hours": self = .modifiedHours
+            default: self = .other
+            }
+        }
+    }
+
+    let kind: Kind
+    let rawText: String
+    let from: Date?
+    let until: Date?
+
+    /// Gilt der Hinweis am Kalendertag von `day` (in der Zeitzone von `calendar`, standardmäßig Berlin)?
+    func covers(_ day: Date, calendar: Calendar = EventKalender.kalender) -> Bool {
+        Self.covers(day: Self.dayKey(day, calendar: calendar), from: from.map(Self.utcKey), until: until.map(Self.utcKey))
+    }
+
+    /// Schließt die Mensa am Tag wegen dieses Hinweises? Nur `closed` ändert den Status.
+    func closes(on day: Date, calendar: Calendar = EventKalender.kalender) -> Bool {
+        kind == .closed && covers(day, calendar: calendar)
+    }
+
+    /// Ist ein Schließ-Hinweis schon vorbei (der Tag liegt nach `until`)? Dann ist er keine Anzeige mehr wert.
+    func isOver(on day: Date, calendar: Calendar = EventKalender.kalender) -> Bool {
+        guard kind == .closed, let until else { return false }
+        return Self.dayKey(day, calendar: calendar) > Self.utcKey(until)
+    }
+
+    /// Kernvergleich auf `yyyy-MM-dd`-Texten (sortieren wie die Tage); Grenzen sind einschließlich, `nil` ist offen.
+    /// Auch der Widget-Speicher nutzt ihn, damit die Regel nur einmal steht.
+    static func covers(day: String, from: String?, until: String?) -> Bool {
+        if let from, day < from { return false }
+        if let until, day > until { return false }
+        return true
+    }
+
+    static func utcKey(_ date: Date) -> String {
+        EventKalender.utcDatum(date)
+    }
+
+    static func dayKey(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 }
 

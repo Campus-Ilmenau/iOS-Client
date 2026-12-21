@@ -86,15 +86,17 @@ struct MensaOpeningHoursContent: View {
     // MARK: - Mensa
 
     private func venueCard(_ venue: MensaVenue) -> some View {
-        let hours = canteens.first { venue.matches(canteenName: $0.name) }?.openingHours ?? []
+        let canteen = canteens.first { venue.matches(canteenName: $0.name) }
+        let hours = canteen?.openingHours ?? []
+        let notice = canteen?.notice
         let isOpen = openVenue == venue
         return Button {
             withAnimation(.snappy(duration: 0.25)) { openVenue = isOpen ? nil : venue }
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                header(venue, hours: hours)
+                header(venue, hours: hours, notice: notice)
                 if isOpen {
-                    weekHours(venue, hours: hours)
+                    weekHours(venue, hours: hours, notice: notice)
                 }
             }
             .padding(.horizontal, 16)
@@ -108,16 +110,16 @@ struct MensaOpeningHoursContent: View {
         .accessibilityHint(isOpen ? "Wochenzeiten ausblenden" : "Wochenzeiten anzeigen")
     }
 
-    private func header(_ venue: MensaVenue, hours: [OpeningHour]) -> some View {
+    private func header(_ venue: MensaVenue, hours: [OpeningHour], notice: CanteenNotice?) -> some View {
         let titles = VStack(alignment: .leading, spacing: 2) {
             Text(venue.displayName)
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Color(.textPrimary))
-            Text(todayLine(venue, hours: hours))
+            Text(todayLine(venue, hours: hours, notice: notice))
                 .font(.subheadline)
                 .foregroundStyle(Color(.textSecondary))
         }
-        let chip = statusChip(hours: hours)
+        let chip = statusChip(hours: hours, notice: notice)
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 10) {
                 titles.frame(maxWidth: .infinity, alignment: .leading)
@@ -131,28 +133,37 @@ struct MensaOpeningHoursContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func todayLine(_ venue: MensaVenue, hours: [OpeningHour]) -> String {
+    private func todayLine(_ venue: MensaVenue, hours: [OpeningHour], notice: CanteenNotice?) -> String {
         guard !hours.isEmpty else { return "–" }
-        let line = MensaOpeningHours.todayText(for: hours, now: now)
+        let line = MensaOpeningHours.todayText(for: hours, notice: notice, now: now)
+        // Ein Schließ-Hinweis für heute: kein Zusatz „Mittag und Abendessen“.
+        if notice?.closes(on: now) == true { return line }
         return venue.hasMealtimes ? line + LocalizedStringResource(" · Mittag und Abendessen").inAppSprache : line
     }
 
-    private func statusChip(hours: [OpeningHour]) -> Chip? {
+    private func statusChip(hours: [OpeningHour], notice: CanteenNotice?) -> Chip? {
         guard !hours.isEmpty else { return nil }
-        switch MensaOpeningHours.state(for: hours, now: now) {
+        switch MensaOpeningHours.state(for: hours, notice: notice, now: now) {
         case .open: return Chip("Geöffnet", variant: .green)
         case .closingSoon: return Chip("Gleich zu", variant: .warning)
         case .closed: return Chip("Geschlossen", variant: .dangerSoft)
         }
     }
 
-    private func weekHours(_ venue: MensaVenue, hours: [OpeningHour]) -> some View {
+    private func weekHours(_ venue: MensaVenue, hours: [OpeningHour], notice: CanteenNotice?) -> some View {
         var rows = MensaOpeningHours.weekRows(for: hours)
         if venue.hasMealtimes, let dinner = MensaOpeningHours.dinnerText(for: hours) {
             rows.append(("Abendessen", dinner))
         }
         return VStack(spacing: 12) {
             Rectangle().fill(Color(.separator)).frame(height: 1)
+            // Der Grund, auch wenn der Hinweis die Zeiten nicht ändert (geänderte Zeiten, Info). Ein vergangener Schließ-Hinweis entfällt.
+            if let notice, !notice.isOver(on: now) {
+                Text(notice.rawText)
+                    .font(.subheadline)
+                    .foregroundStyle(Color(.textPrimary))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             VStack(spacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -194,13 +205,28 @@ private enum HoursPreviewData {
     }
 }
 
+private extension HoursPreviewData {
+    /// Betriebsferien: 21.12.2026 bis 01.01.2027.
+    static let closedCanteens: [Canteen] = canteens.map { canteen in
+        Canteen(
+            rscId: canteen.rscId, name: canteen.name, hasMenu: canteen.hasMenu, city: canteen.city, address: canteen.address,
+            openingHours: canteen.openingHours,
+            notice: CanteenNotice(
+                kind: .closed, rawText: "Diese Einrichtung ist vom 21.12.2026 bis einschließlich 01.01.2027 geschlossen.",
+                from: Date(timeIntervalSince1970: 1_797_811_200), until: Date(timeIntervalSince1970: 1_798_761_600)
+            )
+        )
+    }
+}
+
 private struct HoursPreview: View {
     let now: Date
+    var canteens = HoursPreviewData.canteens
     @State private var open: MensaVenue? = .cafeteriaEhrenberg
 
     var body: some View {
         NavigationStack {
-            MensaOpeningHoursContent(canteens: HoursPreviewData.canteens, openVenue: $open, now: now)
+            MensaOpeningHoursContent(canteens: canteens, openVenue: $open, now: now)
         }
     }
 }
@@ -215,6 +241,10 @@ private struct HoursPreview: View {
 
 #Preview("Öffnungszeiten – Abends") {
     HoursPreview(now: HoursPreviewData.wednesday(hour: 20, minute: 30))
+}
+
+#Preview("Öffnungszeiten – Betriebsferien") {
+    HoursPreview(now: Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12, minute: 15)) ?? .now, canteens: HoursPreviewData.closedCanteens)
 }
 
 #Preview("Öffnungszeiten – Große Schrift") {

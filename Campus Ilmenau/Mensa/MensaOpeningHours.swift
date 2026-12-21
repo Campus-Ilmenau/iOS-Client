@@ -34,9 +34,10 @@ enum MensaOpeningHours {
         return rows
     }
 
-    /// Heutige Zeit, z. B. „11:00–14:00 Uhr“; „geschlossen“ ohne Eintrag.
-    static func todayText(for hours: [OpeningHour], now: Date, calendar: Calendar = .current) -> String {
-        range(for: weekdayKey(now, calendar: calendar), in: hours).map { LocalizedStringResource("\($0) Uhr").inAppSprache } ?? LocalizedStringResource("heute geschlossen").inAppSprache
+    /// Heutige Zeit, z. B. „11:00–14:00 Uhr“; „heute geschlossen“ ohne Eintrag oder bei einem Schließ-Hinweis für heute.
+    static func todayText(for hours: [OpeningHour], notice: CanteenNotice? = nil, now: Date, calendar: Calendar = .current) -> String {
+        if notice?.closes(on: now, calendar: calendar) == true { return LocalizedStringResource("heute geschlossen").inAppSprache }
+        return range(for: weekdayKey(now, calendar: calendar), in: hours).map { LocalizedStringResource("\($0) Uhr").inAppSprache } ?? LocalizedStringResource("heute geschlossen").inAppSprache
     }
 
     /// Abendessen der Cafeteria Ehrenberg: Die API nennt keinen Beginn, nur das Ende der Öffnungszeit.
@@ -57,7 +58,9 @@ enum MensaOpeningHours {
         case closed
     }
 
-    static func state(for hours: [OpeningHour], now: Date, calendar: Calendar = .current) -> State {
+    /// Ein Schließ-Hinweis (`closed`), der heute gilt, geht den Öffnungszeiten vor.
+    static func state(for hours: [OpeningHour], notice: CanteenNotice? = nil, now: Date, calendar: Calendar = .current) -> State {
+        if notice?.closes(on: now, calendar: calendar) == true { return .closed }
         guard let today = hours.first(where: { $0.weekday.lowercased() == weekdayKey(now, calendar: calendar) }),
               let opens = minutes(today.opensAt), let closes = minutes(today.closesAt) else { return .closed }
         let current = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)

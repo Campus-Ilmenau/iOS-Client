@@ -353,6 +353,7 @@ final class HeuteModel {
     /// Öffnungszeit der Mensa am Tag in Minuten; `nil` bei geschlossen oder ohne Angabe.
     private func oeffnung(_ venue: MensaVenue, am tag: Date) -> (opens: Int, closes: Int)? {
         guard let canteen = mensen?.first(where: { venue.matches(canteenName: $0.name) }) else { return nil }
+        if canteen.notice?.closes(on: tag) == true { return nil }
         let schluessel = HeuteUhr.wochentagSchluessel(tag)
         guard let zeit = canteen.openingHours.first(where: { $0.weekday.lowercased() == schluessel }),
               let opens = HeuteUhr.minuten(aus: zeit.opensAt), let closes = HeuteUhr.minuten(aus: zeit.closesAt)

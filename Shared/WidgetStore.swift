@@ -33,9 +33,21 @@ nonisolated struct WidgetMensa: Codable, Equatable, Sendable, Identifiable {
     /// „Ehrenberg“
     var kurzname: String
     var oeffnungszeiten: [WidgetOeffnung] = []
+    /// Schließ-Hinweis der API (Betriebsferien); `nil` ohne. Ältere Stände kennen ihn nicht.
+    var schliessung: WidgetSchliessung?
     var heute: WidgetSpeiseplan?
     /// Der nächste Tag nach heute, an dem diese Mensa einen Speiseplan hat.
     var naechsterOeffnungstag: WidgetSpeiseplan?
+}
+
+/// Zeitraum, in dem die Mensa laut API geschlossen ist. Berliner Tage als `yyyy-MM-dd`, beide einschließlich; `nil` ist offen.
+nonisolated struct WidgetSchliessung: Codable, Equatable, Sendable {
+    var von: String?
+    var bis: String?
+
+    func gilt(am tag: String) -> Bool {
+        CanteenNotice.covers(day: tag, from: von, until: bis)
+    }
 }
 
 /// Öffnungszeit an einem Wochentag, im Format der API.

@@ -120,7 +120,7 @@ struct MehrView: View {
         var ergebnis: [MensaVenue: String] = [:]
         for venue in MensaVenue.allCases {
             guard let mensa = mensaService.canteens.first(where: { venue.matches(canteenName: $0.name) }) else { continue }
-            let heute = MensaOpeningHours.todayText(for: mensa.openingHours, now: .now)
+            let heute = MensaOpeningHours.todayText(for: mensa.openingHours, notice: mensa.notice, now: .now)
             guard heute != "heute geschlossen" else {
                 ergebnis[venue] = LocalizedStringResource("Heute geschlossen").inAppSprache
                 continue

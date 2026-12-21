@@ -160,6 +160,7 @@ nonisolated enum MensaWidgetPhasen {
 
     /// Öffnungszeit der Mensa am Tag in Minuten; `nil` bei geschlossen oder ohne Angabe.
     static func zeiten(_ venue: MensaVenue, am tag: Date, in snapshot: WidgetSnapshot) -> (oeffnet: Int, schliesst: Int)? {
+        if snapshot.mensa(id: venue.rawValue)?.schliessung?.gilt(am: EventKalender.berlinDatum(tag)) == true { return nil }
         let schluessel = HeuteUhr.wochentagSchluessel(tag)
         guard let eintrag = snapshot.mensa(id: venue.rawValue)?.oeffnungszeiten.first(where: { $0.wochentag == schluessel }),
               let oeffnet = HeuteUhr.minuten(aus: eintrag.oeffnet), let schliesst = HeuteUhr.minuten(aus: eintrag.schliesst)

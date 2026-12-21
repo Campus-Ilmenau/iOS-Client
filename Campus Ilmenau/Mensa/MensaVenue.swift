@@ -25,6 +25,10 @@ enum MensaStatus {
     ) -> Info? {
         guard let canteen = canteens.first(where: { venue.matches(canteenName: $0.name) }) else { return nil }
 
+        if canteen.notice?.closes(on: day, calendar: calendar) == true {
+            return Info(text: "Geschlossen", variant: .dangerSoft)
+        }
+
         let key = weekdayKey(calendar.component(.weekday, from: day))
         guard let hours = canteen.openingHours.first(where: { $0.weekday.lowercased() == key }),
               let opens = minutes(hours.opensAt), let closes = minutes(hours.closesAt) else {

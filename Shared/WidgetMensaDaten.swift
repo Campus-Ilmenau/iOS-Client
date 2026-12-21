@@ -53,6 +53,11 @@ enum WidgetMensaPflege {
             eintrag.oeffnungszeiten = canteen.openingHours.map {
                 WidgetOeffnung(wochentag: $0.weekday.lowercased(), oeffnet: $0.opensAt, schliesst: $0.closesAt)
             }
+            eintrag.schliessung = canteen.notice.flatMap { notice in
+                notice.kind == .closed
+                    ? WidgetSchliessung(von: notice.from.map(CanteenNotice.utcKey), bis: notice.until.map(CanteenNotice.utcKey))
+                    : nil
+            }
             setze(eintrag, in: &snapshot)
         }
     }
